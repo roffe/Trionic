@@ -491,6 +491,52 @@ namespace TrionicCANLibTest
             }
         }
 
+        // Legion's erase: the request sets the status to the device, the first status read after that ends it
+        static Func<string, string[]> LegionErase()
+        {
+            byte status = 0;
+            return f =>
+            {
+                if (f.StartsWith("7E0 053401"))
+                {
+                    status = 5;
+                }
+                else if (f == "7E0 F021040000000000")
+                {
+                    string reply = "7E8 0661F000000000" + status.ToString("X2");
+                    status = 1;
+                    return new[] { reply };
+                }
+                return null;
+            };
+        }
+
+        [TestMethod]
+        public void LegionMcpEraseTakesTheMarkerPartitionFirst()
+        {
+            FakeEcu ecu = new FakeEcu();
+            ecu.Answer = LegionErase();
+            Trionic8 t8 = NewTrionic8(ecu);
+            FieldInfo mask = typeof(Trionic8).GetField("formatmask", BindingFlags.NonPublic | BindingFlags.Instance);
+            mask.SetValue(t8, 0x84u);
+            long ms;
+            Assert.IsTrue(Bounded(10000, () => (bool)Invoke(t8, "EraseLegion", Trionic8.EcuByte_MCP), out ms));
+            List<string> erases = ecu.Sent.FindAll(f => f.StartsWith("7E0 053401"));
+            CollectionAssert.AreEqual(new[] { "7E0 053401FF7F008000", "7E0 053401FFFB000400" }, erases);
+            Assert.AreEqual(0x84u, mask.GetValue(t8), "the write and the verify need the whole mask");
+        }
+
+        [TestMethod]
+        public void LegionMcpEraseStopsWhenTheMarkerPartitionFails()
+        {
+            FakeEcu ecu = new FakeEcu();
+            Trionic8 t8 = NewTrionic8(ecu);
+            typeof(Trionic8).GetField("formatmask", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(t8, 0x84u);
+            long ms;
+            Assert.IsFalse(Bounded(60000, () => (bool)Invoke(t8, "EraseLegion", Trionic8.EcuByte_MCP), out ms));
+            Assert.IsFalse(ecu.Sent.Contains("7E0 053401FFFB000400"), "nothing else is erased while the marker may still be there");
+        }
+
         [TestMethod]
         public void SramSnapshotStopsAfterItsRetries()
         {

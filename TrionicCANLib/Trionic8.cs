@@ -8403,6 +8403,26 @@ namespace TrionicCANLib.API
         /// <param name="workEvent"></param>
         /// <param name="device">Device to compare</param>
         /// <param name="z22se">Z22SE shall not skip boot or recovery partitions</param>
+        // Partition 8 (0x38000-0x3FFFF) of the MCP. Its boot starts the application only when 5A5A5A5A is at 0x3FFF0
+        // and stays in its SPI loader otherwise. With this partition erased first and written last, a write that
+        // fails leaves an MCP that can still be flashed over CAN.
+        private const uint McpMarkerPartition = 0x80;
+
+        private bool EraseLegion(byte device)
+        {
+            if (device != EcuByte_MCP || (formatmask & McpMarkerPartition) == 0)
+                return SendrequestDownload(device, false, true);
+
+            uint mask = formatmask;
+            formatmask = McpMarkerPartition;
+            bool ok = SendrequestDownload(device, false, true);
+            formatmask = mask & ~McpMarkerPartition;
+            if (ok && formatmask > 0)
+                ok = SendrequestDownload(device, false, true);
+            formatmask = mask;
+            return ok;
+        }
+
         private void DeterminePartitionmask(DoWorkEventArgs workEvent, byte device, bool z22se)
         {
             string filename = (string)workEvent.Argument;
@@ -8414,7 +8434,8 @@ namespace TrionicCANLib.API
             formatmask = 0;
 
             // Determine where to start by checking current device and selected regions
-            if ((formatBootPartition && formatSystemPartitions) || z22se)
+            // Partition 1 of the MCP is its boot, SPI loader and reset vectors: only Z22SE ever writes it
+            if ((formatBootPartition && formatSystemPartitions && device != EcuByte_MCP) || z22se)
                 start = 1;
             else if (formatSystemPartitions || device == EcuByte_MCP)
                 start = 2;
@@ -8490,6 +8511,9 @@ namespace TrionicCANLib.API
                 // Mask off md5-partition since loader takes care of that in T8 mode
                 if (z22se == false)
                     formatmask &= 0x1BF;
+
+                if (formatmask > 0)
+                    formatmask |= McpMarkerPartition;
             }
 
             for (int i = 0; i < 9; i++)
@@ -8746,7 +8770,7 @@ namespace TrionicCANLib.API
             if (formatmask > 0)
             {
                 // Request format of selected partitions.
-                if (SendrequestDownload(Device, false, true))
+                if (EraseLegion(Device))
                 {
                     _needRecovery = true;
                     CastInfoEvent("Programming FLASH", ActivityType.UploadingFlash);
