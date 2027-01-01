@@ -491,6 +491,35 @@ namespace TrionicCANLibTest
             }
         }
 
+        // The T8 boot needs a 1 ms tick after a reply before it can send the next one: a block started before that
+        // gets no 01 76 when it is complete at once, as the 4 byte last one is.
+        [DataTestMethod]
+        [DataRow("UploadBootloaderLegion")]
+        [DataRow("UploadBootloaderRead")]
+        [DataRow("UploadBootloaderWrite")]
+        public void LoaderUploadLeavesTheBootTimeBeforeTheLastBlock(string a_upload)
+        {
+            FakeEcu ecu = new FakeEcu();
+            Trionic8 t8 = NewTrionic8(ecu);
+            t8.Sleeptime = 0;
+            Stopwatch sinceReply = Stopwatch.StartNew();
+            bool dropped = false;
+            Func<string, string[]> transfer = TransferData(() => dropped ? null : new[] { "7E8 0176000000000000" });
+            ecu.Answer = f =>
+            {
+                if (f.StartsWith("7E0 100A36"))
+                {
+                    dropped = sinceReply.ElapsedMilliseconds < 2;
+                }
+                string[] replies = f.StartsWith("7E0 0634") ? new[] { "7E8 0174000000000000" }
+                    : f.StartsWith("7E0 013E") ? new[] { "7E8 017E000000000000" } : transfer(f);
+                sinceReply.Restart();
+                return replies;
+            };
+            long ms;
+            Assert.IsTrue(Bounded(P2ce, () => (bool)Invoke(t8, a_upload), out ms));
+        }
+
         // Legion's erase: the request sets the status to the device, the first status read after that ends it
         static Func<string, string[]> LegionErase()
         {

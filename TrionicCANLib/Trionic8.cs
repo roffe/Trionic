@@ -68,6 +68,9 @@ namespace TrionicCANLib.API
         private float _oilQualityRead = 0;
         private const int maxRetries = 100;
         private const int timeoutP2ct = 150;
+        // The T8 boot runs in 1 ms ticks and needs one after a reply before it can send the next. A block started within
+        // that tick and complete in the following one, as a loader's 4 byte last one is, never gets its 01 76.
+        private const int BootReplyTime = 5;
         private const int timeoutP2ce = 5000;
         private int Blockstoskip;
 
@@ -5800,6 +5803,7 @@ namespace TrionicCANLib.API
                 }
 
                 iFrameNumber = 0x21;
+                Thread.Sleep(BootReplyTime);
                 if (SendTransferData(0x0A, startAddress, 0x7E8))
                 {
                     // send 0x22 (34) frames with data from bootloader
@@ -5899,6 +5903,7 @@ namespace TrionicCANLib.API
                 }
 
                 iFrameNumber = 0x21;
+                Thread.Sleep(BootReplyTime);
                 if (SendTransferData(0x0A, startAddress, 0x7E8))
                 {
                     // send 0x22 (34) frames with data from bootloader
@@ -6002,6 +6007,7 @@ namespace TrionicCANLib.API
                 }
 
                 iFrameNumber = 0x21;
+                Thread.Sleep(BootReplyTime);
                 if (SendTransferData011(0x0A, startAddress, 0x311))
                 {
                     // send 0x22 (34) frames with data from bootloader
@@ -7783,6 +7789,7 @@ namespace TrionicCANLib.API
                 }
 
                 iFrameNumber = 0x21;
+                Thread.Sleep(BootReplyTime);
                 if (SendTransferData(0x0A, startAddress, 0x7E8))
                 {
                     // send 0x22 (34) frames with data from bootloader
