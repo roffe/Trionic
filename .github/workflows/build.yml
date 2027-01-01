@@ -134,3 +134,12 @@ jobs:
         token: ${{ secrets.GITHUB_TOKEN }}
         make_latest: "true"
         files: dist/*
+
+  announce:
+    needs: release
+    if: github.ref_type == 'tag'
+    uses: roffe/discord-announce/.github/workflows/announce.yml@master
+    with:
+      name: TrionicCANFlasher
+    secrets:
+      webhook: ${{ secrets.DISCORD_WEBHOOK }}
